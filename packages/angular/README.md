@@ -21,3 +21,5 @@ export const appConfig: ApplicationConfig = {
 - Angular's bundle name changes with each build, so change `allowedScripts` in the lockfile to a pattern such as `https://shop.example/main*.js`.
 - For `ng serve`, add `"prebundle": false` to the `serve` options in `angular.json`. Otherwise the lock blocks your own tools.
 - The provider cannot guard against scripts that run before your app. If `index.html` loads third-party tags, also load the script from `npx webmcp-lock build` first.
+
+Read the [Angular guide](https://subhrangsu90.github.io/webmcp-lock/guide/angular) for the details.

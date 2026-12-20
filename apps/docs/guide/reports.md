@@ -39,4 +39,4 @@ Each violation is sent there as a JSON `POST`:
 - **Allow the address.** A Content-Security-Policy must list it in `connect-src`. An endpoint on another origin must also answer CORS preflight requests.
 - **Expect gaps.** A page sends each violation once, and at most 100 in total. A hostile script on the page may still find ways to stop reports, so no reports does not prove that nothing happened.
 
-`page` holds only the path, so query strings are never sent. `apps/demo/server.js` in the repository has a minimal endpoint.
+`page` holds only the path, so query strings are never sent. [The demo server](https://github.com/Subhrangsu90/webmcp-lock/blob/main/apps/demo/server.js) has a minimal endpoint.

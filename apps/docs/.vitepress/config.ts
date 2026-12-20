@@ -1,8 +1,5 @@
 import { defineConfig } from 'vitepress';
 
-// Set by GitHub Actions as "owner/name", so a local copy of the site has no GitHub link.
-const repository = process.env.GITHUB_REPOSITORY;
-
 export default defineConfig({
   title: 'WebMCP-Lock',
   description: 'A lockfile and runtime guard for the WebMCP tools a page exposes to AI agents',
@@ -14,7 +11,7 @@ export default defineConfig({
       { text: 'Guide', link: '/guide/why' },
       { text: 'Reference', link: '/reference/cli' },
     ],
-    socialLinks: repository ? [{ icon: 'github', link: `https://github.com/${repository}` }] : [],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/Subhrangsu90/webmcp-lock' }],
     sidebar: [
       {
         text: 'Guide',

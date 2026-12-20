@@ -80,6 +80,8 @@ We would rather you know this now than find out later. WebMCP-Lock is one layer 
 
 ## Documentation
 
+Read it on the [documentation site](https://subhrangsu90.github.io/webmcp-lock/), or here:
+
 - [Why you need it](apps/docs/guide/why.md)
 - [How it works](apps/docs/guide/how-it-works.md)
 - [Getting started](apps/docs/guide/getting-started.md)

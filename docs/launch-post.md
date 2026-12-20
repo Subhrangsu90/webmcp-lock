@@ -1,12 +1,12 @@
 # Launch post (draft)
 
-Before posting, replace `REPO_URL` and check that both packages are on npm.
+Before posting, check that both packages are on npm.
 
 ## Show HN
 
 **Title:** Show HN: WebMCP-Lock – a lockfile for the tools your site gives AI agents
 
-**URL:** REPO_URL
+**URL:** https://github.com/Subhrangsu90/webmcp-lock
 
 **First comment:**
 
@@ -72,7 +72,7 @@ So use it as one layer. Start in `report-only` mode and see what turns up before
 
 WebMCP is still a draft, and Chrome only offers it behind a flag or a trial. That makes this a good time to decide which tools your site should offer, before a tag decides for you.
 
-The code is MIT licensed: REPO_URL
+The code is MIT licensed: https://github.com/Subhrangsu90/webmcp-lock
 
 ## Angular community (r/Angular2)
 
@@ -87,4 +87,4 @@ providers: [
 ]
 ```
 
-It covers your app's tools and scripts that load after the app. Tags in `index.html` run earlier, so those need a separate script, which the CLI builds. Feedback is welcome, especially from anyone with a larger app: REPO_URL
+It covers your app's tools and scripts that load after the app. Tags in `index.html` run earlier, so those need a separate script, which the CLI builds. Feedback is welcome, especially from anyone with a larger app: https://github.com/Subhrangsu90/webmcp-lock

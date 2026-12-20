@@ -10,6 +10,13 @@
     "supply-chain",
     "cli"
   ],
+  "homepage": "https://subhrangsu90.github.io/webmcp-lock/",
+  "bugs": "https://github.com/Subhrangsu90/webmcp-lock/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Subhrangsu90/webmcp-lock.git",
+    "directory": "packages/cli"
+  },
   "type": "module",
   "license": "MIT",
   "engines": {

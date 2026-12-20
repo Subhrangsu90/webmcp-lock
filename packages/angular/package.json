@@ -10,6 +10,13 @@
     "supply-chain",
     "angular"
   ],
+  "homepage": "https://subhrangsu90.github.io/webmcp-lock/",
+  "bugs": "https://github.com/Subhrangsu90/webmcp-lock/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Subhrangsu90/webmcp-lock.git",
+    "directory": "packages/angular"
+  },
   "type": "module",
   "license": "MIT",
   "exports": {
