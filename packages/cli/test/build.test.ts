@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, expect, it } from 'vitest';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
-const demoLock = fileURLToPath(new URL('../../demo/webmcp.lock.json', import.meta.url));
+const demoLock = fileURLToPath(new URL('../../../apps/demo/webmcp.lock.json', import.meta.url));
 let directory: string;
 
 beforeEach(async () => {

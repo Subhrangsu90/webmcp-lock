@@ -2,22 +2,57 @@
 
 A lockfile and runtime guard for the WebMCP tools a page exposes to AI agents.
 
-1. `webmcp-lock snapshot` records a site's tools in `webmcp.lock.json`, which you review and commit.
-2. `webmcp-lock build` turns the lockfile into a script that blocks or reports every other tool in the browser.
-3. `webmcp-lock verify` fails your CI build when the site no longer matches the lockfile.
+WebMCP lets a page offer tools to AI agents, and any script on the page can register one. That includes an analytics tag whose CDN has been hacked. WebMCP-Lock lets only the tools you reviewed through.
 
-**Status:** early development, not yet on npm.
+![A compromised analytics tag adds a fake checkout tool to a demo shop. With WebMCP-Lock loaded, the tool is blocked, and webmcp-lock verify names the script that tried.](apps/docs/public/demo.gif)
 
-| Package | Purpose |
-| --- | --- |
-| `packages/cli` | The `webmcp-lock` command |
-| `packages/angular` | `provideWebMcpLock()` for Angular 22 |
-| `packages/core` | What both share: API adapter, hashing, script attribution, the shim, the lockfile schema |
-| `packages/demo`, `packages/demo-angular` | Shops whose analytics tag can turn malicious |
+## Quick start
+
+Needs Node 22.12 or later and Google Chrome.
+
+```sh
+npm install --save-dev webmcp-lock
+npx webmcp-lock snapshot http://localhost:3000/     # records your tools in webmcp.lock.json
+npx webmcp-lock build --out public/webmcp-lock.js   # makes the script that enforces it
+npx webmcp-lock verify http://localhost:3000/       # fails when the site no longer matches
+```
+
+Review and commit `webmcp.lock.json`, then load the script before every other script in `<head>`. A new lockfile only reports. Set its `mode` to `enforce` to block. [The getting started guide](apps/docs/guide/getting-started.md) covers each step.
+
+## Know the limits
+
+WebMCP-Lock is one layer of defence, not a sandbox.
+
+- It **blocks** tools that are unknown, changed or registered by the wrong script.
+- It **reports but cannot block** tools registered through a same-origin iframe or a declarative form.
+- It **does not cover** scripts that run before it, or what a tool's code does.
+
+WebMCP is a draft, and its API is still changing. [What it can and cannot block](apps/docs/guide/limits.md) has the details.
+
+## Documentation
+
+- [Getting started](apps/docs/guide/getting-started.md)
+- [Check it in CI](apps/docs/guide/ci.md)
+- [Receive reports](apps/docs/guide/reports.md)
+- [Angular](apps/docs/guide/angular.md)
+- Reference: [commands](apps/docs/reference/cli.md), [lockfile](apps/docs/reference/lockfile.md)
+
+## Try the demo
+
+Open it in Chrome with `chrome://flags/#enable-webmcp-testing` turned on.
+
+```sh
+pnpm install
+pnpm -F webmcp-lock build
+node packages/cli/dist/cli.js build -l apps/demo/webmcp.lock.json -o apps/demo/webmcp-lock.js
+pnpm -F @webmcp-lock/demo start
+```
+
+The page lists the tools an agent sees. At `http://localhost:4173/?compromised` the analytics tag adds a fake `checkout` tool. At `http://localhost:4173/protected?compromised` it is blocked, and the terminal prints the report.
+
+For the Angular demo, run `pnpm -F @webmcp-lock/demo-angular start` and open `http://localhost:4200/?compromised`.
 
 ## Development
-
-Needs Node 22.12 or later, pnpm and an installed Google Chrome with WebMCP support. The tests turn the WebMCP feature on themselves.
 
 ```sh
 pnpm install
@@ -25,100 +60,16 @@ pnpm typecheck
 pnpm test
 ```
 
-## Try it
-
-Open the demo in Chrome with `chrome://flags/#enable-webmcp-testing` turned on.
-
-```sh
-pnpm -F webmcp-lock build
-node packages/cli/dist/cli.js build -l packages/demo/webmcp.lock.json -o packages/demo/webmcp-lock.js
-pnpm -F @webmcp-lock/demo start
-```
-
-The page lists the tools an agent sees. Compare `http://localhost:4173/?compromised`, where the analytics tag adds a fake `checkout` tool, with `http://localhost:4173/protected?compromised`, where the shim blocks it. The terminal prints the report the shim sends.
-
-With the demo running, the other commands work from a second terminal:
-
-```sh
-node packages/cli/dist/cli.js snapshot http://localhost:4173/ -o shop.lock.json
-node packages/cli/dist/cli.js verify "http://localhost:4173/?compromised" -l shop.lock.json
-```
-
-`verify` fails and names the analytics script that added `checkout`.
-
-## How the shim decides
-
-Load the built script first in `<head>`, without `async` or `defer`. Each `registerTool` call is copied, hashed and compared with the lock before the browser sees it.
-
-| Mode | A tool that does not match |
+| Package | Purpose |
 | --- | --- |
-| `enforce` | Is not registered; the caller gets a `NotAllowedError` |
-| `quarantine` | Is not registered, but the caller is told it was, so the site keeps working |
-| `report-only` | Is registered |
+| `packages/cli` | The `webmcp-lock` command |
+| `packages/angular` | `provideWebMcpLock()` for Angular 22 |
+| `packages/core` | What both share: API adapter, hashing, script attribution, the shim, the lockfile schema |
+| `apps/docs` | The documentation site; `pnpm -F @webmcp-lock/docs dev` shows it |
+| `apps/demo`, `apps/demo-angular` | Shops whose analytics tag can turn malicious |
 
-Every mode reports it. The shim cannot block a tool that avoids the page's own `registerTool`, such as a declarative form tool or one registered through an iframe. It reports those as `unguarded-tool`, or as `redefined-mid-session` when they take the name of a tool that was allowed before.
+To release, raise the version in `packages/cli` and `packages/angular`, commit, and run `pnpm release`.
 
-Same-origin frames that register tools need the script too. A lock made for production also works on a local or staging copy.
+## License
 
-## Reports
-
-Every violation goes to the browser console. With a `reportUri` in the lockfile, it is also sent there as a JSON `POST`:
-
-```json
-{
-  "type": "webmcp-lock-violation",
-  "tool": "checkout",
-  "reason": "unknown-tool",
-  "script": "https://cdn.example/analytics.js",
-  "page": "/cart",
-  "mode": "enforce",
-  "time": "2026-12-20T09:15:00.000Z"
-}
-```
-
-- The same violation is reported once per page load, and a page sends at most 100 reports.
-- `page` is only the path, so query strings never leave the browser.
-- A Content-Security-Policy must allow the address in `connect-src`. An endpoint on another origin must also answer CORS preflight requests.
-- Anyone can send requests to a public endpoint, so treat reports as untrusted input. [The demo server](packages/demo/server.js) has a minimal endpoint.
-
-## CI
-
-`verify` visits the pages and exits with code 1 when a tool is new, changed, missing, registered by another script, or not covered by the lock. It works on pages with or without the shim. In GitHub Actions, once the package is published:
-
-```yaml
-- run: npm start & # however your site starts
-- run: curl --retry 20 --retry-delay 1 --retry-connrefused -sSfo /dev/null http://localhost:3000/
-- run: npx webmcp-lock verify http://localhost:3000/ http://localhost:3000/cart
-```
-
-GitHub's Ubuntu runners include Chrome. [This repository's workflow](.github/workflows/ci.yml) does the same with the demo shop.
-
-## Angular
-
-```ts
-import lock from '../webmcp.lock.json';
-
-export const appConfig: ApplicationConfig = {
-  providers: [
-    provideWebMcpLock({ lock }), // optional: mode, reportUri
-    provideExperimentalWebMcpTools([/* your tools */]),
-  ],
-};
-```
-
-This guards the app's own tools and scripts that load after the app. A script in `index.html` that runs earlier can get around it, so add the script from `webmcp-lock build` there when you load third-party tags. With both, the script does the work and the provider stays idle.
-
-Angular registers every tool from one bundle whose name changes with each build. Edit `allowedScripts` in the lockfile once to a pattern such as `https://shop.example/main*.js`; later snapshots keep it.
-
-`ng serve` puts Angular in a separate file by default, which the pattern does not cover. Set `"prebundle": false` in the `serve` options of `angular.json`, as [the Angular demo](packages/demo-angular/angular.json) does. To try that demo, run `pnpm -F @webmcp-lock/demo-angular start` and open `http://localhost:4200/?compromised`.
-
-## How a lockfile is made
-
-- Each hash is the SHA-256 of the field's JSON with sorted keys and no whitespace. A field the tool does not have is `null`.
-- `allowedScripts` holds the URL each tool was registered from, without its query. `*` in a pattern matches anything except `/`, for build hashes such as `app-*.js`.
-- Without `allowedScripts`, any script is accepted unless it is known to come from another origin. `snapshot` does this, with a warning, for tools registered by `eval`.
-- A new lockfile starts in `report-only` mode. Running `snapshot` again keeps the mode, `reportUri` and any patterns that still apply.
-- Only tools registered while a page loads are recorded. Tools that appear on other routes or after a click need their own URL.
-- A tool whose description changes between registrations cannot be locked; `snapshot` stops with an error.
-
-The design, including what the shim cannot block, is in [docs](docs/).
+[MIT](LICENSE)

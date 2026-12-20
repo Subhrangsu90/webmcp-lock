@@ -1,16 +1,33 @@
 {
   "name": "@webmcp-lock/angular",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Enforces a WebMCP-Lock lockfile in Angular apps",
+  "keywords": [
+    "webmcp",
+    "ai-agents",
+    "security",
+    "lockfile",
+    "supply-chain",
+    "angular"
+  ],
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": { "types": "./dist/types/angular/src/index.d.ts", "default": "./dist/index.js" }
+    ".": {
+      "types": "./dist/types/angular/src/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "vite build && tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "prepack": "pnpm build"
   },
   "peerDependencies": {
     "@angular/core": "^22.0.0"

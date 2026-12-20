@@ -26,8 +26,8 @@ jobs:
       # The same two steps protect any other site: start it, then verify it.
       - name: Start the demo shop
         run: |
-          node packages/demo/server.js &
+          node apps/demo/server.js &
           curl --silent --show-error --fail --output /dev/null \
             --retry 20 --retry-delay 1 --retry-connrefused http://localhost:4173/
       - name: Compare its tools with the lockfile
-        run: node packages/cli/dist/cli.js verify http://localhost:4173/ --lock packages/demo/webmcp.lock.json
+        run: node packages/cli/dist/cli.js verify http://localhost:4173/ --lock apps/demo/webmcp.lock.json

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { register, startSite } from './site';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
-const demoLock = new URL('../../demo/webmcp.lock.json', import.meta.url);
+const demoLock = new URL('../../../apps/demo/webmcp.lock.json', import.meta.url);
 
 let directory: string;
 let demo: Awaited<ReturnType<typeof startDemo>>;

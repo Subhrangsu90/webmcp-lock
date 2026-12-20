@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - apps/*
 
 # These ship prebuilt binaries, so their install scripts are not needed.
 allowBuilds:

@@ -88,7 +88,7 @@ const reasons = () => Object.fromEntries(violations.map(({ tool, reason }) => [t
 describe('the demo shop', () => {
   async function visitDemo(mode: Mode, query: string) {
     const lock = JSON.parse(
-      await readFile(new URL('../../demo/webmcp.lock.json', import.meta.url), 'utf8'),
+      await readFile(new URL('../../../apps/demo/webmcp.lock.json', import.meta.url), 'utf8'),
     ) as Lockfile;
     const demo = await startDemo({ shim: await shimFor({ ...lock, mode }) });
     try {
