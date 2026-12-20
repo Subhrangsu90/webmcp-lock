@@ -27,18 +27,24 @@ export function createReporter(reportUri: string | undefined): (violation: Viola
     if (count++ >= MAX_REPORTS) return;
     warn(`[webmcp-lock] ${violation.reason}: "${violation.tool}"`, violation);
     if (!url) return;
-    const request = sendRequest(
-      url,
-      bare({
-        method: 'POST',
-        body: stringify(bare(violation)),
-        headers: bare({ 'content-type': 'application/json' }),
-        // Lets the report finish when the visitor leaves the page.
-        keepalive: true,
-      }),
-    );
-    // A report that cannot be delivered must not cause errors on the page.
-    chain(request, undefined, () => undefined);
+    const body = stringify(bare(violation));
+    const post = (keepalive: boolean) =>
+      sendRequest(
+        url,
+        bare({
+          method: 'POST',
+          body,
+          headers: bare({ 'content-type': 'application/json' }),
+          keepalive,
+        }),
+      );
+    // With keepalive a report can finish after the visitor leaves the page. Browsers limit the
+    // total size of such requests, and a hostile script can use that up, so then send it without.
+    chain(post(true), undefined, () => {
+      // A report that cannot be delivered must not cause errors on the page.
+      chain(post(false), undefined, () => undefined);
+      return undefined;
+    });
   };
 }
 

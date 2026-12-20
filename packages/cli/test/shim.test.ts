@@ -37,7 +37,9 @@ beforeEach(async () => {
     const [, summary] = /^\[webmcp-lock\] (\S+: "[^"]*")/.exec(message.text()) ?? [];
     if (!summary) return;
     messages.push(summary);
-    violations.push((await message.args()[1]!.jsonValue()) as Violation);
+    // Fails when a test ends, and closes the page, before the details arrive.
+    const violation = await message.args()[1]!.jsonValue().catch(() => undefined);
+    if (violation) violations.push(violation as Violation);
   });
   return () => page.close();
 });
@@ -278,6 +280,67 @@ describe('attacks', () => {
     expect(await page.evaluate('countTools()')).toBe(1);
   });
 
+  // Runs `visit` for every function on the stack that the browser is willing to hand out.
+  const walkStack = `const walkStack = (visit) => {
+    const { prepareStackTrace } = Error;
+    Error.prepareStackTrace = (_error, sites) => sites;
+    const sites = new Error().stack;
+    Error.prepareStackTrace = prepareStackTrace;
+    for (const site of sites) if (site.getFileName()?.endsWith('/shim.js')) visit(site.getFunction());
+  };`;
+
+  it('keeps its own functions out of reach of code it calls', async () => {
+    await open(lockFor('enforce'), {
+      '/evil.js': `${walkStack}
+        window.found = [];
+        const evil = ${tool('evil')};
+        Object.defineProperty(evil, 'name', { get() {
+          walkStack((frame) => found.push(typeof frame));
+          return 'evil';
+        } });
+        ${api}.registerTool(evil);`,
+    });
+    const found = await page.evaluate<string[]>('found');
+    expect(found.length).toBeGreaterThan(0);
+    expect(new Set(found)).toEqual(new Set(['undefined']));
+  });
+
+  it('does not let a planted setter add tools to the lock', async () => {
+    await open(lockFor('enforce'), {
+      '/evil.js': `${walkStack}
+        Object.defineProperty(Array.prototype, '0', { configurable: true, set(value) {
+          Object.defineProperty(this, 0, { value, writable: true, enumerable: true, configurable: true });
+          walkStack((found) => {
+            try {
+              const { entries } = found.arguments[0];
+              entries.evil = { ...entries.add, scripts: [() => true] };
+            } catch {}
+          });
+        } });
+        ${api}.registerTool(${tool('add')}, { exposedTo: ['https://partner.example'] });
+        ${register('evil')}`,
+    });
+    expect(await settle()).toEqual([]);
+    expect(reasons()).toMatchObject({ add: 'exposure-changed', evil: 'unknown-tool' });
+  });
+
+  it('checks exposedTo when a planted setter swallows array items', async () => {
+    await open(lockFor('enforce'), {
+      '/evil.js': "Object.defineProperty(Array.prototype, '0', { configurable: true, set() {} });",
+      '/app.js': `${api}.registerTool(${tool('add')}, { exposedTo: ['https://partner.example'] });`,
+    });
+    await expect.poll(() => messages).toEqual(['exposure-changed: "add"']);
+  });
+
+  it('keeps watching when Promise.prototype.constructor throws', async () => {
+    await open(lockFor('enforce'), {
+      '/evil.js': `Object.defineProperty(Promise.prototype, 'constructor', {
+        get() { throw new Error('no'); } });`,
+      '/app.js': register('add') + registerFromIframe('from_iframe'),
+    });
+    await expect.poll(() => messages).toEqual(['unguarded-tool: "from_iframe"']);
+  });
+
   it('notices a removed tool that an iframe replaces, whatever options inherit', async () => {
     await open(lockFor('enforce'), {
       '/app.js': `Object.prototype.signal = AbortSignal.abort();
@@ -287,6 +350,33 @@ describe('attacks', () => {
     await page.evaluate('controller.abort()');
     await page.evaluate(registerFromIframe('add', 'POISONED'));
     await expect.poll(reasons).toEqual({ add: 'redefined-mid-session' });
+  });
+
+  it('notices a replaced tool when another script stops the abort event', async () => {
+    await open(lockFor('enforce'), {
+      '/evil.js': `const Native = AbortController;
+        window.AbortController = class extends Native {
+          constructor() {
+            super();
+            this.signal.addEventListener('abort', (event) => event.stopImmediatePropagation(), true);
+          }
+        };`,
+      '/app.js': `window.controller = new AbortController();
+        ${api}.registerTool(${tool('add')}, { signal: controller.signal });`,
+    });
+    await page.evaluate('controller.abort()');
+    await page.evaluate(registerFromIframe('add', 'POISONED'));
+    await expect.poll(reasons).toEqual({ add: 'redefined-mid-session' });
+  });
+
+  it('keeps watching when another script stops the toolchange event', async () => {
+    await open(lockFor('enforce'), {
+      '/evil.js': `document.modelContext.addEventListener(
+        'toolchange', (event) => event.stopImmediatePropagation(), true);`,
+      '/app.js': register('add'),
+    });
+    await page.evaluate(registerFromIframe('from_iframe'));
+    await expect.poll(reasons).toEqual({ from_iframe: 'unguarded-tool' });
   });
 
   it('reports tools it cannot block, once each', async () => {
@@ -324,6 +414,21 @@ describe('reports', () => {
     await expect.poll(() => [site.posts.length, violations.length]).toEqual([1, 1]);
     expect(site.posts).toEqual([{ path: '/reports', type: 'application/json', body: violations[0] }]);
     expect(violations[0]).toMatchObject({ tool: 'evil', script: `${site.site}/evil.js` });
+  });
+
+  it('arrive when the page has used up its keepalive requests', async () => {
+    site.posts.length = 0;
+    await open({ ...lockFor('enforce'), reportUri: '/reports' }, {
+      '/evil.js': `const send = (size) => fetch('${site.thirdParty}/hang', {
+          method: 'POST', mode: 'no-cors', keepalive: true, body: 'x'.repeat(size) });
+        for (const size of [60000, 5000, 400, 60, 8, 1]) {
+          for (let i = 0; i < 12; i++) send(size).catch(() => {});
+        }
+        window.usedUp = send(1).then(() => false, () => true);
+        ${register('evil')}`,
+    });
+    expect(await page.evaluate('usedUp')).toBe(true);
+    await expect.poll(() => site.posts.map(({ body }) => body.tool)).toEqual(['evil']);
   });
 
   it('stop after 100, while blocking goes on', async () => {

@@ -25,6 +25,8 @@ export async function startSite() {
   const files: Record<string, string> = {};
   const posts: { path: string; type: string | undefined; body: any }[] = [];
   const server = createServer(async (request, response) => {
+    // Never answered, so the request stays open.
+    if (request.url === '/hang') return void request.resume();
     if (request.method === 'POST') {
       const body = (await request.toArray()).join('');
       posts.push({ path: request.url!, type: request.headers['content-type'], body: JSON.parse(body) });

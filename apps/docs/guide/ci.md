@@ -26,6 +26,10 @@ unknown-tool: "checkout" from https://cdn.example/analytics.js on http://localho
 1 difference(s) from webmcp.lock.json. If they are intended, run snapshot and review the new lockfile.
 ```
 
+## What it can miss
+
+`verify` sees what your pages do on that one visit. A hostile script can notice that a browser is automated and behave itself, so a green build is not proof that a third-party script is safe. The [guard in the browser](./getting-started#_2-add-the-script-to-your-pages) checks every real visit.
+
 ## Check the live site too
 
 A tag manager can add scripts after you deploy. Run `verify` against the production address on a schedule to find them. Each visit is a real page load, so it also shows up in your analytics.

@@ -10,11 +10,13 @@ import {
   create,
   defineProperty,
   getOwnPropertyDescriptor,
+  list,
   NativeURL,
   parse,
   setPrototypeOf,
   sort,
   stringify,
+  toArray,
   toWellFormed,
   urlOrigin,
   values,
@@ -130,16 +132,16 @@ export function readListed(tool: object): { name: string; metadata: ToolMetadata
 
 /** The distinct origins in an `exposedTo` list, sorted. Throws for anything that is not a URL. */
 export function toOrigins(exposedTo: string[] | undefined): string[] {
-  const all: string[] = [];
+  const all = list<string>();
   for (let i = 0; i < (exposedTo?.length ?? 0); i++) {
     all[i] = urlOrigin(new NativeURL(exposedTo![i]!));
   }
   sort(all);
-  const distinct: string[] = [];
+  const distinct = list<string>();
   for (let i = 0; i < all.length; i++) {
     if (i === 0 || all[i] !== all[i - 1]) distinct[distinct.length] = all[i]!;
   }
-  return distinct;
+  return toArray(distinct);
 }
 
 /**

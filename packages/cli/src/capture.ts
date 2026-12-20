@@ -1,20 +1,26 @@
-import { interceptRegistrations } from '@webmcp-lock/core';
-import { BINDING, type Registration } from './registration';
+import { canonicalJson, chain, interceptRegistrations } from '@webmcp-lock/core';
+import type { Registration } from './registration';
 
-const send = (globalThis as unknown as Record<string, (json: string) => unknown>)[BINDING];
+/** `snapshot` replaces this name with a secret, new for every page visit. */
+declare const __WEBMCP_LOCK_SECRET__: string;
 
-if (send) {
-  interceptRegistrations(async ({ tool, options, script, register }) => {
-    await register();
+// This runs before any script on the page, which may later replace everything used here. The
+// console delivers text unchanged, while a Playwright binding would go through JSON.stringify.
+const secret = __WEBMCP_LOCK_SECRET__;
+const send = console.debug.bind(console);
+const { origin } = self;
+
+interceptRegistrations(({ tool, options, script, register }) =>
+  chain(register(), () => {
     const registration: Registration = {
       name: tool.name!,
       ...(tool.metadata && { metadata: tool.metadata }),
       exposedTo: options.exposedTo ?? [],
       script,
-      origin: self.origin,
+      origin,
       page: location.origin + location.pathname,
     };
-    send(JSON.stringify(registration));
-    return undefined;
-  });
-}
+    // Not JSON.stringify, which would call a planted toJSON.
+    send(secret + canonicalJson(registration));
+  }),
+);

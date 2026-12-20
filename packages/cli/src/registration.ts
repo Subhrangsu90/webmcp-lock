@@ -1,8 +1,5 @@
 import type { ToolMetadata } from '@webmcp-lock/core';
 
-/** Name of the function the page uses to hand registrations to the command. */
-export const BINDING = '__webmcpLockRecord';
-
 /** One successful `registerTool` call, as sent from the page. */
 export interface Registration {
   name: string;

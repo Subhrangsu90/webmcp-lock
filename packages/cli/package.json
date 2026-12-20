@@ -1,6 +1,6 @@
 {
   "name": "webmcp-lock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A lockfile and runtime guard for the WebMCP tools a page exposes to AI agents",
   "keywords": [
     "webmcp",

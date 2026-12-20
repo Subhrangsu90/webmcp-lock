@@ -1,7 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium, type BrowserContext, type Page } from 'playwright-core';
-import { BINDING, type Registration } from './registration';
+import { chromium, type BrowserContext, type Frame, type Page } from 'playwright-core';
+import { fillPageScript } from './page-script';
+import type { Registration } from './registration';
 
 export interface SnapshotOptions {
   /** How long the page must go without a new registration before it counts as finished. */
@@ -53,12 +54,16 @@ export async function snapshot(urls: string[], options: SnapshotOptions): Promis
 async function visitPage(context: BrowserContext, url: string, options: SnapshotOptions) {
   const registrations: Registration[] = [];
   let lastChange = performance.now();
-  await context.exposeBinding(BINDING, (_source, json: string) => {
-    registrations.push(JSON.parse(json) as Registration);
+  // Page scripts can write to the console too, but they cannot know the secret.
+  const secret = randomUUID();
+  context.on('console', (message) => {
+    const text = message.text();
+    if (!text.startsWith(secret)) return;
+    registrations.push(JSON.parse(text.slice(secret.length)) as Registration);
     lastChange = performance.now();
   });
   await context.addInitScript({
-    content: await readFile(new URL('./capture.js', import.meta.url), 'utf8'),
+    content: await fillPageScript('capture.js', '__WEBMCP_LOCK_SECRET__', JSON.stringify(secret)),
   });
 
   const page = await context.newPage();
@@ -79,8 +84,16 @@ async function visitPage(context: BrowserContext, url: string, options: Snapshot
     await sleep(wait);
   }
 
-  const origin = await page.evaluate(() => self.origin);
+  const origin = frameOrigin(page.mainFrame());
   return { origin, registrations, unguarded: await findUnguarded(page, origin, registrations) };
+}
+
+/** Worked out from the URL, because a script on the page can replace `self.origin`. */
+function frameOrigin(frame: Frame): string {
+  const origin = URL.parse(frame.url())?.origin ?? 'null';
+  const parent = frame.parentFrame();
+  // Frames without an address of their own, such as about:blank, belong to their parent.
+  return origin === 'null' && parent ? frameOrigin(parent) : origin;
 }
 
 /** Compares what Chrome lists with what was captured, which reveals declarative tools. */
@@ -88,11 +101,13 @@ async function findUnguarded(page: Page, origin: string, registrations: Registra
   const unguarded: Snapshot['unguarded'] = [];
   for (const frame of page.frames()) {
     try {
-      if ((await frame.evaluate(() => self.origin)) !== origin) continue;
+      if (frameOrigin(frame) !== origin) continue;
       for (const { name, description } of await frame.webmcp.tools()) {
         const captured = registrations.some(
           (registration) =>
-            registration.name === name && (registration.metadata?.description ?? '') === description,
+            registration.origin === origin &&
+            registration.name === name &&
+            (registration.metadata?.description ?? '') === description,
         );
         if (!captured) unguarded.push({ name, page: frame.url() });
       }
