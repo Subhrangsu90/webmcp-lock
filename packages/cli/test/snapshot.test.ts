@@ -195,7 +195,7 @@ describe('failures write no lockfile', () => {
     expect(await readFile(join(directory, 'package.json'), 'utf8')).toBe('{"name":"mine"}');
   });
 
-  it.each([[[]], [['verify']], [['snapshot']], [['snapshot', 'file:///x']], [['snapshot', '--nope']]])(
+  it.each([[[]], [['nope']], [['verify']], [['snapshot']], [['snapshot', 'file:///x']], [['snapshot', '--nope']]])(
     'when called as %j',
     async (args) => {
       const { code, stderr } = await run(...args);

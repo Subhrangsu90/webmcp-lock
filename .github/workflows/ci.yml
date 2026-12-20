@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest # comes with Google Chrome
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      # The same two steps protect any other site: start it, then verify it.
+      - name: Start the demo shop
+        run: |
+          node packages/demo/server.js &
+          curl --silent --show-error --fail --output /dev/null \
+            --retry 20 --retry-delay 1 --retry-connrefused http://localhost:4173/
+      - name: Compare its tools with the lockfile
+        run: node packages/cli/dist/cli.js verify http://localhost:4173/ --lock packages/demo/webmcp.lock.json

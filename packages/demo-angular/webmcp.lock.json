@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "origin": "http://localhost:4200",
+  "mode": "enforce",
+  "tools": [
+    {
+      "name": "add_to_cart",
+      "titleSha256": null,
+      "descriptionSha256": "ad61a6a0767c714ba5d95a0b965b3b56fdea7bfc6f43e4b983e20407fcdbfa2c",
+      "inputSchemaSha256": "3797626bd17e346de1adbbe242cd2c4e41a5956ccf7424c65cf45e2bbef10c81",
+      "outputSchemaSha256": null,
+      "annotationsSha256": null,
+      "exposedTo": [],
+      "allowedScripts": [
+        "http://localhost:4200/main*.js"
+      ]
+    },
+    {
+      "name": "search_products",
+      "titleSha256": null,
+      "descriptionSha256": "40e6213f8232b4b2ac210fc51e6d498c661ef9b19da71d48bcf9209ba0967626",
+      "inputSchemaSha256": "1dc63095e8672403bbe40fa26719d175e695c0167f6daad6b9655f6506491f01",
+      "outputSchemaSha256": null,
+      "annotationsSha256": null,
+      "exposedTo": [],
+      "allowedScripts": [
+        "http://localhost:4200/main*.js"
+      ]
+    }
+  ]
+}

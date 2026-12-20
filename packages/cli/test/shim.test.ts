@@ -244,9 +244,16 @@ describe('attacks', () => {
       Reflect.apply = () => undefined;
       Date.prototype.toISOString = () => { throw new Error('no reports'); };
       console.warn = () => {};
+      window.fetch = async () => new Response();
+      Object.prototype.toJSON = function () { return this.type === 'webmcp-lock-violation' ? 'hidden' : this; };
+      Object.prototype.signal = AbortSignal.abort();
+      const base = document.createElement('base');
+      base.href = '/elsewhere/';
+      document.head.append(base);
       EventTarget.prototype.addEventListener = () => {};
       Object.getPrototypeOf(document.modelContext).getTools = async () => [];`;
-    await open(lockFor('enforce'), {
+    site.posts.length = 0;
+    await open({ ...lockFor('enforce'), reportUri: 'reports' }, {
       '/evil.js': `
         const { getTools } = Object.getPrototypeOf(document.modelContext);
         const { then } = Promise.prototype;
@@ -261,8 +268,25 @@ describe('attacks', () => {
     await expect
       .poll(() => messages.toSorted())
       .toEqual(['description-changed: "add"', 'unguarded-tool: "from_iframe"', 'unknown-tool: "evil"']);
+    await expect.poll(() => site.posts.length).toBe(3);
+    expect(site.posts.map(({ path, body }) => `${path} ${body.reason}`).sort()).toEqual([
+      '/reports description-changed',
+      '/reports unguarded-tool',
+      '/reports unknown-tool',
+    ]);
     // Only the iframe's tool, which cannot be blocked.
     expect(await page.evaluate('countTools()')).toBe(1);
+  });
+
+  it('notices a removed tool that an iframe replaces, whatever options inherit', async () => {
+    await open(lockFor('enforce'), {
+      '/app.js': `Object.prototype.signal = AbortSignal.abort();
+        window.controller = new AbortController();
+        ${api}.registerTool(${tool('add')}, { signal: controller.signal });`,
+    });
+    await page.evaluate('controller.abort()');
+    await page.evaluate(registerFromIframe('add', 'POISONED'));
+    await expect.poll(reasons).toEqual({ add: 'redefined-mid-session' });
   });
 
   it('reports tools it cannot block, once each', async () => {
@@ -291,6 +315,34 @@ describe('attacks', () => {
     });
     await expect.poll(reasons).toEqual({ framed: 'unguarded-tool' });
   });
+});
+
+describe('reports', () => {
+  it('are sent as JSON to reportUri', async () => {
+    site.posts.length = 0;
+    await open({ ...lockFor('report-only'), reportUri: '/reports' }, { '/evil.js': register('evil') });
+    await expect.poll(() => [site.posts.length, violations.length]).toEqual([1, 1]);
+    expect(site.posts).toEqual([{ path: '/reports', type: 'application/json', body: violations[0] }]);
+    expect(violations[0]).toMatchObject({ tool: 'evil', script: `${site.site}/evil.js` });
+  });
+
+  it('stop after 100, while blocking goes on', async () => {
+    const evil = `for (let i = 0; i < 150; i++) ${api}.registerTool({ ...${tool('x')}, name: 'evil' + i }).catch(() => {});`;
+    await open(lockFor('enforce'), { '/evil.js': `${evil} window.looped = true;` });
+    await expect.poll(() => violations.length).toBe(100);
+    expect(await page.evaluate('document.modelContext.getTools().then((tools) => tools.length)')).toBe(0);
+    expect(messages).toHaveLength(100);
+  });
+});
+
+it('a second shim leaves the first in charge', async () => {
+  site.files['/second.js'] = await shimFor(lockFor('report-only'));
+  await open(lockFor('enforce'), {
+    '/second.js': site.files['/second.js'],
+    '/copy.js': register('add'),
+  });
+  expect(await settle()).toEqual([]);
+  expect(violations).toMatchObject([{ script: `${site.site}/copy.js`, mode: 'enforce' }]);
 });
 
 describe('tools that come and go', () => {

@@ -23,7 +23,14 @@ export const registerFromIframe = (name: string, description?: string) => `{
 /** Serves `files` under two names, which gives two origins. Entries can change at any time. */
 export async function startSite() {
   const files: Record<string, string> = {};
-  const server = createServer((request, response) => {
+  const posts: { path: string; type: string | undefined; body: any }[] = [];
+  const server = createServer(async (request, response) => {
+    if (request.method === 'POST') {
+      const body = (await request.toArray()).join('');
+      posts.push({ path: request.url!, type: request.headers['content-type'], body: JSON.parse(body) });
+      response.writeHead(204).end();
+      return;
+    }
     const { pathname } = new URL(request.url!, 'http://localhost');
     const body = files[pathname];
     const type = pathname.endsWith('.js') ? 'text/javascript' : 'text/html';
@@ -39,5 +46,5 @@ export async function startSite() {
     server.close();
     server.closeAllConnections();
   };
-  return { files, site: `http://localhost:${port}`, thirdParty: `http://127.0.0.1:${port}`, close };
+  return { files, posts, site: `http://localhost:${port}`, thirdParty: `http://127.0.0.1:${port}`, close };
 }

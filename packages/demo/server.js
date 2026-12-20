@@ -6,8 +6,28 @@ import { fileURLToPath } from 'node:url';
 const html = 'text/html; charset=utf-8';
 const js = 'text/javascript; charset=utf-8';
 
+const REPORT_PATH = '/webmcp-violations';
+const MAX_REPORT_LENGTH = 10_000;
+
+/** A minimal report endpoint. Anyone can send reports, so a real one must not trust them. */
+async function receive(request, response) {
+  try {
+    let body = '';
+    for await (const chunk of request) {
+      body += chunk;
+      if (body.length > MAX_REPORT_LENGTH) return response.writeHead(413).end();
+    }
+    const { reason, tool, script, page } = JSON.parse(body);
+    console.log('Report received:', { reason, tool, script, page });
+    response.writeHead(204).end();
+  } catch {
+    response.writeHead(400).end();
+  }
+}
+
 async function serve(files, port) {
   const server = createServer(async (request, response) => {
+    if (request.method === 'POST' && request.url === REPORT_PATH) return receive(request, response);
     const file = files[new URL(request.url, 'http://localhost').pathname];
     if (!file) return response.writeHead(404).end('Not found');
     const body =

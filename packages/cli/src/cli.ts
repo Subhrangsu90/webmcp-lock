@@ -4,22 +4,34 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import { buildShim } from './build';
 import { buildLock } from './lock';
 import { MissingLockError, readLock } from './lockfile';
-import { snapshot } from './snapshot';
+import { snapshot, type Snapshot } from './snapshot';
+import { describeDifferences } from './verify';
 
 const USAGE = `Usage:
   webmcp-lock snapshot <url...> [options]   Record a site's WebMCP tools in a lockfile
+  webmcp-lock verify <url...> [options]     Fail when a site differs from its lockfile
   webmcp-lock build [options]               Make the script that enforces a lockfile
 
-snapshot opens each page in Chrome. Tools that only appear on other routes or after a user
-action are not recorded, so pass every URL that matters.
-  -o, --out <file>     Lockfile to write or update (default: webmcp.lock.json)
-      --origin <url>   Origin to lock, when the pages are served from a staging copy
+snapshot and verify open each page in Chrome. Tools that only appear on other routes or after
+a user action are not seen, so pass every URL that matters.
       --settle <ms>    Quiet time that ends the recording of a page (default: 1000)
       --timeout <ms>   Limit for loading a page and for it to settle (default: 30000)
+
+snapshot
+  -o, --out <file>     Lockfile to write or update (default: webmcp.lock.json)
+      --origin <url>   Origin to lock, when the pages are served from a staging copy
+
+verify exits with code 1 when something differs, so it can fail a CI build.
+  -l, --lock <file>    Lockfile to compare with (default: webmcp.lock.json)
 
 build writes one script to load first in <head>. Run it again after changing the lockfile.
   -l, --lock <file>    Lockfile to read (default: webmcp.lock.json)
   -o, --out <file>     Script to write (default: webmcp-lock.js)`;
+
+const VISIT_OPTIONS = {
+  settle: { type: 'string', default: '1000' },
+  timeout: { type: 'string', default: '30000' },
+} as const;
 
 class UsageError extends Error {}
 
@@ -27,6 +39,7 @@ async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (command === '-h' || command === '--help') return console.log(USAGE);
   if (command === 'snapshot') return runSnapshot(args);
+  if (command === 'verify') return runVerify(args);
   if (command === 'build') return runBuild(args);
   throw new UsageError(command ? `Unknown command: ${command}` : 'No command given');
 }
@@ -35,21 +48,14 @@ async function runSnapshot(args: string[]): Promise<void> {
   const { values, positionals: urls } = readArgs(args, {
     out: { type: 'string', short: 'o', default: 'webmcp.lock.json' },
     origin: { type: 'string' },
-    settle: { type: 'string', default: '1000' },
-    timeout: { type: 'string', default: '30000' },
+    ...VISIT_OPTIONS,
   });
-  if (urls.length === 0) throw new UsageError('snapshot needs at least one URL');
-  for (const url of urls) {
-    if (!/^https?:$/.test(URL.parse(url)?.protocol ?? '')) throw new UsageError(`Not a web address: ${url}`);
-  }
+  checkUrls(urls);
   const target = values.origin === undefined ? undefined : URL.parse(values.origin)?.origin;
   if (values.origin !== undefined && !target?.startsWith('http')) {
     throw new UsageError(`Not an origin: ${values.origin}`);
   }
-  const options = {
-    settleMs: readMs('settle', values.settle),
-    timeoutMs: readMs('timeout', values.timeout),
-  };
+  const options = readVisitOptions(values);
 
   const previous = await readLock(values.out).catch((error) => {
     if (error instanceof MissingLockError) return undefined;
@@ -69,14 +75,33 @@ async function runSnapshot(args: string[]): Promise<void> {
       `"${name}" on ${page} did not go through registerTool, so the lock cannot cover it. It may be a declarative form tool.`,
     );
   }
-  for (const other of result.otherOrigins) {
-    warnings.push(`Frames from ${other} also register tools. They need a lockfile of their own.`);
-  }
+  warnings.push(...describeOtherOrigins(result));
   if (lock.tools.length === 0) warnings.push('No tools were registered, so the lock allows none.');
 
   await writeFile(values.out, `${JSON.stringify(lock, null, 2)}\n`);
   for (const warning of new Set(warnings)) console.error(`Warning: ${warning}`);
   console.log(`Wrote ${lock.tools.length} tool(s) for ${origin} to ${values.out} (mode: ${lock.mode})`);
+}
+
+async function runVerify(args: string[]): Promise<void> {
+  const { values, positionals: urls } = readArgs(args, {
+    lock: { type: 'string', short: 'l', default: 'webmcp.lock.json' },
+    ...VISIT_OPTIONS,
+  });
+  checkUrls(urls);
+  const options = readVisitOptions(values);
+  const lock = await readLock(values.lock);
+  const result = await snapshot(urls, options);
+  for (const warning of describeOtherOrigins(result)) console.error(`Warning: ${warning}`);
+  const differences = describeDifferences(lock, result);
+  if (differences.length === 0) {
+    return console.log(`${lock.tools.length} tool(s) match ${values.lock}`);
+  }
+  for (const difference of differences) console.error(difference);
+  console.error(
+    `\n${differences.length} difference(s) from ${values.lock}. If they are intended, run snapshot and review the new lockfile.`,
+  );
+  process.exitCode = 1;
 }
 
 async function runBuild(args: string[]): Promise<void> {
@@ -96,6 +121,26 @@ function readArgs<const T extends ParseArgsOptionsConfig>(args: string[], option
   } catch (error) {
     throw new UsageError((error as Error).message);
   }
+}
+
+function checkUrls(urls: string[]): void {
+  if (urls.length === 0) throw new UsageError('At least one URL is needed');
+  for (const url of urls) {
+    if (!/^https?:$/.test(URL.parse(url)?.protocol ?? '')) throw new UsageError(`Not a web address: ${url}`);
+  }
+}
+
+function readVisitOptions(values: { settle: string; timeout: string }) {
+  return {
+    settleMs: readMs('settle', values.settle),
+    timeoutMs: readMs('timeout', values.timeout),
+  };
+}
+
+function describeOtherOrigins({ otherOrigins }: Snapshot): string[] {
+  return otherOrigins.map(
+    (origin) => `Frames from ${origin} also register tools. They need a lockfile of their own.`,
+  );
 }
 
 function readMs(name: string, value: string): number {

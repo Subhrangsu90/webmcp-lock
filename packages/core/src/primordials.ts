@@ -49,6 +49,12 @@ export const byteLength = getter(getPrototypeOf(Uint8Array.prototype), 'length')
   bytes: Uint8Array,
 ) => number;
 
+export const warn = console.warn.bind(console);
+export const sendRequest = fetch.bind(globalThis) as (
+  url: string,
+  init: RequestInit,
+) => Promise<unknown>;
+
 const encoder = new TextEncoder();
 export const encode = encoder.encode.bind(encoder);
 
@@ -58,5 +64,5 @@ export const rejected = Promise.reject.bind(Promise) as (reason: unknown) => Pro
 export const chain = uncurry(Promise.prototype.then) as <T>(
   promise: Promise<T>,
   onFulfilled?: (value: T) => void,
-  onRejected?: (reason: unknown) => never,
+  onRejected?: (reason: unknown) => undefined,
 ) => Promise<undefined>;

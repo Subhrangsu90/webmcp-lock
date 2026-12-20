@@ -27,5 +27,8 @@ export async function readLock(file: string): Promise<Lockfile> {
   const names = lock.tools.map(({ name }) => name);
   const repeated = names.find((name, index) => names.indexOf(name) !== index);
   if (repeated) throw new Error(`${file} lists "${repeated}" more than once`);
+  if (lock.reportUri !== undefined && !URL.canParse(lock.reportUri, lock.origin)) {
+    throw new Error(`${file} has a reportUri that is not a URL: ${lock.reportUri}`);
+  }
   return lock;
 }

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.angular/
 *.log
 packages/demo/webmcp-lock.js
 .vitest-attachments/

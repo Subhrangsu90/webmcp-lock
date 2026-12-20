@@ -41,6 +41,7 @@ it('escapes the lockfile for inline use', async () => {
 
 it.each<[string, (lock: any) => unknown, string]>([
   ['a misspelled mode', (lock) => ({ ...lock, mode: 'enforced' }), '/mode must be equal to one of'],
+  ['a broken report address', (lock) => ({ ...lock, reportUri: 'http://' }), 'reportUri that is not a URL'],
   ['a repeated tool', (lock) => ({ ...lock, tools: [lock.tools[0], lock.tools[0]] }), 'more than once'],
 ])('refuses a lockfile with %s', async (_label, change, message) => {
   const lock = change(JSON.parse(await readFile(demoLock, 'utf8')));

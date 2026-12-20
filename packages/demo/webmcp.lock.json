@@ -2,6 +2,7 @@
   "version": 1,
   "origin": "http://localhost:4173",
   "mode": "enforce",
+  "reportUri": "/webmcp-violations",
   "tools": [
     {
       "name": "add_to_cart",
