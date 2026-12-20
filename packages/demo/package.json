@@ -3,5 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT"
+  "license": "MIT",
+  "exports": "./server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
 }

@@ -13,7 +13,10 @@ export interface LockedTool {
   annotationsSha256: FieldHash;
   /** Other origins the tool is exposed to. Empty means same-origin only. */
   exposedTo: string[];
-  /** Script URL patterns allowed to register the tool. Omitted means any same-origin script. */
+  /**
+   * Script URL patterns allowed to register the tool. Omitted means any script that is not
+   * known to come from another origin.
+   */
   allowedScripts?: string[];
 }
 

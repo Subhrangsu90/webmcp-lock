@@ -3,5 +3,24 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "MIT"
+  "license": "MIT",
+  "bin": { "webmcp-lock": "./dist/cli.js" },
+  "files": ["dist"],
+  "scripts": {
+    "build": "vite build && vite build --config vite.capture.config.ts",
+    "test": "pnpm build && vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@webmcp-lock/core": "workspace:*",
+    "@webmcp-lock/demo": "workspace:*",
+    "ajv": "^8.20.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
 }

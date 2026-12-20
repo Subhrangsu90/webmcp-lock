@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "origin": "http://localhost:4173",
+  "mode": "report-only",
+  "tools": [
+    {
+      "name": "add_to_cart",
+      "titleSha256": null,
+      "descriptionSha256": "ad61a6a0767c714ba5d95a0b965b3b56fdea7bfc6f43e4b983e20407fcdbfa2c",
+      "inputSchemaSha256": "3797626bd17e346de1adbbe242cd2c4e41a5956ccf7424c65cf45e2bbef10c81",
+      "outputSchemaSha256": "3f63bdef4bac25e612b674b8e0083308c0a3aac3a08a79e22d3b96b9c4bbeee2",
+      "annotationsSha256": null,
+      "exposedTo": [],
+      "allowedScripts": [
+        "http://localhost:4173/app.js"
+      ]
+    },
+    {
+      "name": "search_products",
+      "titleSha256": null,
+      "descriptionSha256": "40e6213f8232b4b2ac210fc51e6d498c661ef9b19da71d48bcf9209ba0967626",
+      "inputSchemaSha256": "1dc63095e8672403bbe40fa26719d175e695c0167f6daad6b9655f6506491f01",
+      "outputSchemaSha256": "823258fd72a02427834e7e676a9294fd307767995d9536ea845b57a660d53550",
+      "annotationsSha256": "5680c1d7bd5ba901b5f6ecb9389d88321a11a9d92fb47a90e6503c735552572d",
+      "exposedTo": [],
+      "allowedScripts": [
+        "http://localhost:4173/app.js"
+      ]
+    }
+  ]
+}

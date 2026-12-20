@@ -56,7 +56,7 @@
           "items": { "$ref": "#/$defs/origin" }
         },
         "allowedScripts": {
-          "description": "Script URL patterns allowed to register the tool. Omit to accept any same-origin script.",
+          "description": "Script URL patterns allowed to register the tool. * matches anything except /. Omit to accept any script that is not known to come from another origin.",
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
