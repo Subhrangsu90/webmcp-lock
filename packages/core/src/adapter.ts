@@ -5,11 +5,20 @@
  * - flat: `document.modelContext` or the older `navigator.modelContext`, metadata on the tool
  */
 
-// Captured at load, so page scripts that patch these later cannot tamper with a copy.
-const { parse, stringify } = JSON;
-const { apply } = Reflect;
-const { create, defineProperty, setPrototypeOf, values } = Object;
-const { toWellFormed } = String.prototype;
+import {
+  apply,
+  create,
+  defineProperty,
+  getOwnPropertyDescriptor,
+  NativeURL,
+  parse,
+  setPrototypeOf,
+  sort,
+  stringify,
+  toWellFormed,
+  urlOrigin,
+  values,
+} from './primordials';
 
 export type MetadataShape = 'flat' | 'nested';
 
@@ -36,6 +45,8 @@ export interface ToolMetadata {
   annotations?: ToolAnnotations;
 }
 
+const METADATA_KEYS = ['title', 'description', 'inputSchema', 'outputSchema', 'annotations'] as const;
+
 export interface ToolCopy {
   name: string | undefined;
   /** Undefined when a nested-shape tool has no `naturalLanguageProperties`. */
@@ -55,21 +66,80 @@ function isObject(value: unknown): value is Bag {
   return (typeof value === 'object' && value !== null) || typeof value === 'function';
 }
 
-/** Finds the object that registers tools, or null when the browser has no WebMCP. */
-export function getRegistrar(host: object = globalThis): Registrar | null {
+/**
+ * Finds every object that can register tools, newest API first. Empty without WebMCP.
+ * A browser may offer two during a transition, and leaving one unguarded would be a way around.
+ */
+export function getRegistrars(host: object = globalThis): Registrar[] {
   const { toolManager, document, navigator } = host as Record<string, Bag | undefined>;
   const candidates: [unknown, MetadataShape][] = [
     [toolManager, 'nested'],
     [document?.modelContext, 'flat'],
     [navigator?.modelContext, 'flat'],
   ];
+  const registrars: Registrar[] = [];
   for (const [target, shape] of candidates) {
     // With toolManager, modelContext still exists but only lists tools.
     if (isObject(target) && typeof target.registerTool === 'function') {
-      return { target: target as unknown as Registrar['target'], shape };
+      registrars.push({ target: target as unknown as Registrar['target'], shape });
     }
   }
-  return null;
+  return registrars;
+}
+
+export interface Lister {
+  /** Fires `toolchange`. */
+  target: object;
+  getTools(): Promise<object[]>;
+}
+
+/** Finds the object that lists registered tools, or null when the browser has none. */
+export function getLister(): Lister | null {
+  const { document, navigator } = globalThis as unknown as Record<string, Bag | undefined>;
+  const target = document?.modelContext ?? navigator?.modelContext;
+  if (!isObject(target) || typeof target.getTools !== 'function') return null;
+  const { getTools } = target;
+  return { target, getTools: () => apply(getTools, target, []) };
+}
+
+const toolPrototype = (globalThis as { Tool?: { prototype: object } }).Tool?.prototype;
+const getters = bare<Record<string, (() => unknown) | undefined>>();
+for (const key of ['name', 'title', 'description', 'inputSchema', 'outputSchema', 'annotations', 'source', 'window']) {
+  getters[key] = toolPrototype && getOwnPropertyDescriptor(toolPrototype, key)?.get;
+}
+
+/** Reads a tool returned by {@link Lister.getTools}. */
+export function readListed(tool: object): { name: string; metadata: ToolMetadata; own: boolean } {
+  const read = (key: string): unknown => {
+    if (!toolPrototype) return (tool as Bag)[key];
+    return getters[key] && apply(getters[key], tool, []);
+  };
+  const metadata: ToolMetadata = bare();
+  // The browser lists a missing title as '' and other missing fields as null.
+  for (let i = 0; i < METADATA_KEYS.length; i++) {
+    const key = METADATA_KEYS[i]!;
+    const value = read(key);
+    if (value !== null && value !== undefined && !(key === 'title' && value === '')) {
+      (metadata as Bag)[key] = value;
+    }
+  }
+  // Chrome 159 calls the owner `window`; the current draft calls it `source`.
+  const owner = read('source') ?? read('window') ?? window;
+  return { name: read('name') as string, metadata, own: owner === window };
+}
+
+/** The distinct origins in an `exposedTo` list, sorted. Throws for anything that is not a URL. */
+export function toOrigins(exposedTo: string[] | undefined): string[] {
+  const all: string[] = [];
+  for (let i = 0; i < (exposedTo?.length ?? 0); i++) {
+    all[i] = urlOrigin(new NativeURL(exposedTo![i]!));
+  }
+  sort(all);
+  const distinct: string[] = [];
+  for (let i = 0; i < all.length; i++) {
+    if (i === 0 || all[i] !== all[i - 1]) distinct[distinct.length] = all[i]!;
+  }
+  return distinct;
 }
 
 /**
@@ -89,7 +159,8 @@ export function copyTool(tool: unknown, shape: MetadataShape): ToolCopy {
 
   if (shape === 'flat') {
     const metadata = copyMetadata(tool);
-    for (const key of METADATA_KEYS) {
+    for (let i = 0; i < METADATA_KEYS.length; i++) {
+      const key = METADATA_KEYS[i]!;
       if (metadata[key] !== undefined) native[key] = metadata[key];
     }
     return { name, metadata, native };
@@ -112,8 +183,6 @@ export function copyOptions(options: unknown): OptionsCopy {
   return copy;
 }
 
-const METADATA_KEYS = ['title', 'description', 'inputSchema', 'outputSchema', 'annotations'] as const;
-
 function copyMetadata(source: Bag): ToolMetadata {
   const copy: ToolMetadata = bare();
   const title = copyString(source.title);
@@ -121,7 +190,7 @@ function copyMetadata(source: Bag): ToolMetadata {
   const inputSchema = copySchema(source.inputSchema, 'inputSchema');
   const outputSchema = copySchema(source.outputSchema, 'outputSchema');
   const annotations = source.annotations;
-  if (title !== undefined) copy.title = apply(toWellFormed, title, []);
+  if (title !== undefined) copy.title = toWellFormed(title);
   if (description !== undefined) copy.description = description;
   if (inputSchema !== undefined) copy.inputSchema = inputSchema;
   if (outputSchema !== undefined) copy.outputSchema = outputSchema;
@@ -177,7 +246,7 @@ function stripPrototypes(value: Bag): object {
 function copyStrings(source: unknown): string[] {
   const copy: string[] = [];
   for (const item of source as Iterable<unknown>) {
-    const value = apply(toWellFormed, `${item as string}`, []);
+    const value = toWellFormed(`${item as string}`);
     defineProperty(copy, copy.length, { value, enumerable: true });
   }
   return copy;

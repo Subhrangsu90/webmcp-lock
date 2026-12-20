@@ -7,18 +7,18 @@
   "bin": { "webmcp-lock": "./dist/cli.js" },
   "files": ["dist"],
   "scripts": {
-    "build": "vite build && vite build --config vite.capture.config.ts",
+    "build": "vite build && vite build -c vite.capture.config.ts && vite build -c vite.shim.config.ts",
     "test": "pnpm build && vitest run",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "ajv": "^8.20.0",
     "playwright-core": "^1.66.1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@webmcp-lock/core": "workspace:*",
     "@webmcp-lock/demo": "workspace:*",
-    "ajv": "^8.20.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

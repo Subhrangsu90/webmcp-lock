@@ -1,4 +1,4 @@
-import { hashMetadata, matchesScript, type LockedTool, type Lockfile } from '@webmcp-lock/core';
+import { hashMetadata, scriptMatcher, toOrigins, type LockedTool, type Lockfile } from '@webmcp-lock/core';
 import type { Registration } from './registration';
 
 export interface LockResult {
@@ -10,11 +10,11 @@ export interface LockResult {
  * Turns captured registrations into a lockfile with a stable order. Settings and script patterns
  * edited by hand in the previous lockfile are kept where they still apply.
  */
-export async function buildLock(
+export function buildLock(
   registrations: Registration[],
   origin: string,
   previous?: Lockfile,
-): Promise<LockResult> {
+): LockResult {
   const warnings: string[] = [];
   const byName = Map.groupBy(registrations, (registration) => registration.name);
   const tools: LockedTool[] = [];
@@ -24,8 +24,8 @@ export async function buildLock(
     for (const { metadata, exposedTo } of group) {
       const tool = {
         name,
-        ...(await hashMetadata(metadata)),
-        exposedTo: [...new Set(exposedTo)].sort(),
+        ...hashMetadata(metadata),
+        exposedTo: toOrigins(exposedTo),
       };
       definitions.set(JSON.stringify(tool), tool);
     }
@@ -74,7 +74,7 @@ function scriptsFor(
     scripts.add(script);
   }
   const found = [...scripts].sort();
-  const kept = oldPatterns?.filter((pattern) => found.some((url) => matchesScript(pattern, url)));
-  const covered = found.every((url) => kept?.some((pattern) => matchesScript(pattern, url)));
+  const kept = oldPatterns?.filter((pattern) => found.some(scriptMatcher(pattern)));
+  const covered = found.every((url) => kept?.some((pattern) => scriptMatcher(pattern)(url)));
   return covered ? kept : found;
 }

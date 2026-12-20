@@ -20,6 +20,22 @@ function addToCart(id) {
   return { itemsInCart: Number(count.value) };
 }
 
+async function showTools() {
+  const tools = await document.modelContext.getTools();
+  const items = tools.map(({ name, description }) => {
+    const item = document.createElement('li');
+    const label = document.createElement('strong');
+    label.textContent = name;
+    item.append(label, `: ${description}`);
+    return item;
+  });
+  document.querySelector('#tools').replaceChildren(...items);
+}
+if (document.modelContext?.getTools) {
+  document.modelContext.addEventListener('toolchange', showTools);
+  showTools();
+}
+
 function register(name, { execute, ...metadata }) {
   if (window.toolManager) {
     return window.toolManager.registerTool({ name, execute, naturalLanguageProperties: metadata });

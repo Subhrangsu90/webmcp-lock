@@ -1,8 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,21 +9,13 @@ import schema from '@webmcp-lock/core/schema';
 import { startDemo } from '@webmcp-lock/demo';
 import Ajv from 'ajv/dist/2020.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { api, register, registerFromIframe, startSite, tool } from './site';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const validate = new Ajv({ strict: true, allowUnionTypes: true }).compile(schema);
 
-const api = '(window.toolManager ?? document.modelContext)';
-/** Source of a tool that works with both API shapes. */
-function tool(name: string, description = 'A tool'): string {
-  const metadata = `{ description: '${description}', inputSchema: { type: 'object' }, outputSchema: { type: 'object' } }`;
-  return `{ name: '${name}', execute: async () => ({}), ...${metadata}, naturalLanguageProperties: ${metadata} }`;
-}
-const register = (name: string, description?: string) => `${api}.registerTool(${tool(name, description)});`;
-
 let demo: Awaited<ReturnType<typeof startDemo>>;
-let fixtures: Server;
-/** The same server under two names, which gives two origins. */
+let fixtures: Awaited<ReturnType<typeof startSite>>;
 let site: string;
 let thirdParty: string;
 let directory: string;
@@ -54,12 +44,7 @@ const files = (): Record<string, string> => ({
     ${register('tampered')}`,
   '/bypass': `<!doctype html>
     <form toolname="declared" tooldescription="A form"><input name="q"></form>
-    <script>
-      const frame = document.createElement('iframe');
-      document.documentElement.append(frame);
-      const theirs = frame.contentWindow.toolManager ?? frame.contentDocument.modelContext;
-      Object.getPrototypeOf(theirs).registerTool.call(${api}, ${tool('from_iframe')});
-    </script>`,
+    <script>${registerFromIframe('from_iframe')}</script>`,
   '/conflict': `<!doctype html><script type="module">
       const controller = new AbortController();
       await ${api}.registerTool(${tool('changing', 'First')}, { signal: controller.signal });
@@ -73,22 +58,14 @@ const files = (): Record<string, string> => ({
 beforeAll(async () => {
   demo = await startDemo();
   directory = await mkdtemp(join(tmpdir(), 'webmcp-lock-'));
-  fixtures = createServer((request, response) => {
-    const { pathname } = new URL(request.url!, site);
-    const body = files()[pathname];
-    const type = pathname.endsWith('.js') ? 'text/javascript' : 'text/html';
-    response.writeHead(body === undefined ? 404 : 200, { 'content-type': type }).end(body ?? 'Not found');
-  });
-  await new Promise<void>((resolve) => fixtures.listen(0, '127.0.0.1', resolve));
-  const { port } = fixtures.address() as AddressInfo;
-  site = `http://localhost:${port}`;
-  thirdParty = `http://127.0.0.1:${port}`;
+  fixtures = await startSite();
+  ({ site, thirdParty } = fixtures);
+  Object.assign(fixtures.files, files());
 });
 
 afterAll(async () => {
   demo?.close();
   fixtures?.close();
-  fixtures?.closeAllConnections();
   if (directory) await rm(directory, { recursive: true });
 });
 
@@ -223,7 +200,7 @@ describe('failures write no lockfile', () => {
     async (args) => {
       const { code, stderr } = await run(...args);
       expect(code).toBe(2);
-      expect(stderr).toContain('Usage: webmcp-lock');
+      expect(stderr).toContain('webmcp-lock snapshot <url...>');
     },
   );
 });

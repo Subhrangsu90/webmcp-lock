@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { copyOptions, copyTool, getRegistrar, type Registrar } from '../src/index';
+import { copyOptions, copyTool, getRegistrars, toOrigins, type Registrar } from '../src/index';
 
 const execute = async () => ({});
 const schema = () => ({ type: 'object', properties: { id: { type: 'string', enum: ['a', 'b'] } } });
@@ -25,7 +25,7 @@ afterEach(() => {
 
 /** This browser's real registrar. Fails loudly if Chrome runs without WebMCP. */
 function realRegistrar(): Registrar {
-  const registrar = getRegistrar();
+  const [registrar] = getRegistrars();
   if (!registrar) throw new Error('WebMCP is not enabled in this browser');
   return registrar;
 }
@@ -61,7 +61,7 @@ function withPlanted<T>(target: object, key: PropertyKey, value: unknown, action
   }
 }
 
-describe('getRegistrar', () => {
+describe('getRegistrars', () => {
   const api = () => ({ registerTool: async () => undefined });
 
   it('finds the API in this browser', () => {
@@ -70,29 +70,17 @@ describe('getRegistrar', () => {
     expect(realRegistrar().target).toBe(toolManager ?? modelContext);
   });
 
-  it('prefers toolManager and its nested metadata', () => {
-    const toolManager = api();
-    const host = { toolManager, document: { modelContext: api() } };
-    expect(getRegistrar(host)).toEqual({ target: toolManager, shape: 'nested' });
+  it('returns every API the browser has, newest first', () => {
+    const [toolManager, newer, older] = [api(), api(), api()];
+    const host = { toolManager, document: { modelContext: newer }, navigator: { modelContext: older } };
+    const registrars = getRegistrars(host);
+    expect(registrars.map(({ shape }) => shape)).toEqual(['nested', 'flat', 'flat']);
+    [toolManager, newer, older].forEach((target, i) => expect(registrars[i]?.target).toBe(target));
   });
 
-  it('prefers document.modelContext over the older navigator one', () => {
-    const modelContext = api();
-    const host = { document: { modelContext }, navigator: { modelContext: api() } };
-    expect(getRegistrar(host)?.target).toBe(modelContext);
-  });
-
-  it('falls back to navigator.modelContext', () => {
-    const modelContext = api();
-    expect(getRegistrar({ document: {}, navigator: { modelContext } })).toEqual({
-      target: modelContext,
-      shape: 'flat',
-    });
-  });
-
-  it('returns null without WebMCP, or when modelContext only lists tools', () => {
-    expect(getRegistrar({ document: {}, navigator: {} })).toBeNull();
-    expect(getRegistrar({ document: { modelContext: { getTools() {} } } })).toBeNull();
+  it('returns nothing without WebMCP, or when modelContext only lists tools', () => {
+    expect(getRegistrars({ document: {}, navigator: {} })).toEqual([]);
+    expect(getRegistrars({ document: { modelContext: { getTools() {} } } })).toEqual([]);
   });
 });
 
@@ -240,4 +228,11 @@ describe('copyOptions', () => {
     expect([...(copy.exposedTo ?? [])]).toEqual(['https://a.example']);
     expect(copy.signal).toBe(cleanup.signal);
   });
+});
+
+it('toOrigins reduces URLs to distinct, sorted origins', () => {
+  const urls = ['https://b.example/', 'https://a.example', 'https://b.example/path'];
+  expect(toOrigins(urls)).toEqual(['https://a.example', 'https://b.example']);
+  expect(toOrigins(undefined)).toEqual([]);
+  expect(() => toOrigins(['not a URL'])).toThrow(TypeError);
 });

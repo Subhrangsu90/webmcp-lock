@@ -8,6 +8,7 @@
       body { font: 1rem/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
       li { margin: 0.5rem 0; }
     </style>
+    %SHIM%
     <script src="%CDN%/analytics.js" defer></script>
     <script src="/app.js" type="module"></script>
   </head>
@@ -15,5 +16,7 @@
     <h1>Corner Shop</h1>
     <ul id="products"></ul>
     <p>Items in cart: <output id="count">0</output></p>
+    <h2>Tools an AI agent sees</h2>
+    <ul id="tools"><li>None. Is WebMCP turned on in this browser?</li></ul>
   </body>
 </html>

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "origin": "http://localhost:4173",
-  "mode": "report-only",
+  "mode": "enforce",
   "tools": [
     {
       "name": "add_to_cart",

@@ -12,6 +12,9 @@ importers:
 
   packages/cli:
     dependencies:
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
       playwright-core:
         specifier: ^1.66.1
         version: 1.66.1
@@ -25,9 +28,6 @@ importers:
       '@webmcp-lock/demo':
         specifier: workspace:*
         version: link:../demo
-      ajv:
-        specifier: ^8.20.0
-        version: 8.20.0
       typescript:
         specifier: ^7.1.2
         version: 7.1.2

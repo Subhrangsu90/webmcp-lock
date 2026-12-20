@@ -4,6 +4,15 @@
  * The text of `error.stack` cannot be trusted: any script can rename itself there with a
  * `//# sourceURL=` comment. V8's structured call sites still give the URL it was loaded from.
  */
+import {
+  apply,
+  defineProperty,
+  deleteProperty,
+  exec,
+  getOwnPropertyDescriptor,
+  getPrototypeOf,
+  NativeError,
+} from './primordials';
 
 interface CallSite {
   getFileName(): string | null | undefined;
@@ -16,12 +25,8 @@ interface V8ErrorConstructor extends ErrorConstructor {
   captureStackTrace(target: object, below?: Function): void;
 }
 
-// Captured at load, so page scripts that patch these later cannot fake the answer.
-const NativeError = Error as V8ErrorConstructor;
-const { captureStackTrace } = NativeError;
-const { apply, deleteProperty } = Reflect;
-const { defineProperty, getOwnPropertyDescriptor, getPrototypeOf } = Object;
-const { exec } = RegExp.prototype;
+// Captured at load, like everything in primordials.ts.
+const { captureStackTrace } = NativeError as V8ErrorConstructor;
 const callSite = getPrototypeOf(callSites()?.[0] ?? {}) as Partial<CallSite>;
 const { getFileName, isEval } = callSite;
 
@@ -41,7 +46,7 @@ export function callerScript(below: Function): string | null {
     if (apply(isEval, site, [])) return null;
     const file = apply(getFileName, site, []);
     // Built-ins such as Array.prototype.forEach have no file; the script using them comes next.
-    if (file) return (apply(exec, HTTP_URL, [file]) as RegExpExecArray | null)?.[0] ?? null;
+    if (file) return exec(HTTP_URL, file)?.[0] ?? null;
   }
   return null;
 }

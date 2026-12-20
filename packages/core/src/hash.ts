@@ -1,18 +1,7 @@
 import type { ToolMetadata } from './adapter';
 import type { LockedTool } from './lockfile';
-
-// Captured at load, so page scripts that patch these later cannot influence a hash.
-const { stringify } = JSON;
-const { apply } = Reflect;
-const { isArray } = Array;
-const { keys } = Object;
-const { sort } = Array.prototype;
-const { encode } = TextEncoder.prototype;
-const { toString } = Number.prototype;
-const { subtle } = crypto;
-const { digest } = subtle;
-const Bytes = Uint8Array;
-const encoder = new TextEncoder();
+import { isArray, keys, sort, stringify } from './primordials';
+import { sha256 } from './sha256';
 
 export type MetadataHashes = Pick<
   LockedTool,
@@ -27,7 +16,7 @@ export function canonicalJson(value: unknown): string {
     for (let i = 0; i < value.length; i++) body += (i ? ',' : '') + canonicalJson(value[i]);
     return `[${body}]`;
   }
-  const names = apply(sort, keys(value), []) as string[];
+  const names = sort(keys(value)) as string[];
   for (let i = 0; i < names.length; i++) {
     const name = names[i]!;
     const child = (value as Record<string, unknown>)[name];
@@ -37,24 +26,16 @@ export function canonicalJson(value: unknown): string {
 }
 
 /** Hashes the canonical JSON of each field; a field the tool does not have becomes null. */
-export async function hashMetadata(metadata: ToolMetadata | undefined): Promise<MetadataHashes> {
+export function hashMetadata(metadata: ToolMetadata | undefined): MetadataHashes {
   return {
-    titleSha256: await hash(metadata?.title),
-    descriptionSha256: await hash(metadata?.description),
-    inputSchemaSha256: await hash(metadata?.inputSchema),
-    outputSchemaSha256: await hash(metadata?.outputSchema),
-    annotationsSha256: await hash(metadata?.annotations),
+    titleSha256: hash(metadata?.title),
+    descriptionSha256: hash(metadata?.description),
+    inputSchemaSha256: hash(metadata?.inputSchema),
+    outputSchemaSha256: hash(metadata?.outputSchema),
+    annotationsSha256: hash(metadata?.annotations),
   };
 }
 
-async function hash(value: unknown): Promise<string | null> {
-  if (value === undefined) return null;
-  const data = apply(encode, encoder, [canonicalJson(value)]);
-  const bytes = new Bytes(await apply(digest, subtle, ['SHA-256', data]));
-  let hex = '';
-  for (let i = 0; i < bytes.length; i++) {
-    const byte = bytes[i]!;
-    hex += (byte < 16 ? '0' : '') + apply(toString, byte, [16]);
-  }
-  return hex;
+function hash(value: unknown): string | null {
+  return value === undefined ? null : sha256(canonicalJson(value));
 }
