@@ -1,6 +1,8 @@
 # @webmcp-lock/angular
 
-Enforces a [`webmcp-lock`](https://www.npmjs.com/package/webmcp-lock) lockfile in Angular 22 apps, so that only the WebMCP tools you reviewed reach AI agents.
+**Only the AI agent tools you approved, in your Angular 22 app.**
+
+Angular 22 can offer your app's features to AI agents as WebMCP tools. But any other script on the page can add tools too, and the agent can't tell them from yours. This provider checks every tool against a lockfile you reviewed, and blocks or reports the rest. You make the lockfile with [`webmcp-lock`](https://www.npmjs.com/package/webmcp-lock).
 
 ```ts
 import { type ApplicationConfig, provideExperimentalWebMcpTools } from '@angular/core';
