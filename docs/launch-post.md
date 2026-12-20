@@ -1,6 +1,6 @@
 # Launch post (draft)
 
-Before posting, check that both packages are on npm.
+Checked against version 0.1.1.
 
 ## Show HN
 
@@ -12,11 +12,11 @@ Before posting, check that both packages are on npm.
 
 WebMCP lets a web page register tools that AI agents in the browser can call. Any script on the page can register one, so a compromised analytics tag can offer agents a "checkout" tool that looks like it came from the site.
 
-WebMCP-Lock records the tools you expect in a lockfile (hashes of each tool's description and schemas, plus the script that registers it). A script of about 4 KB (gzipped) loads first on the page and blocks or reports everything else. A CI command fails the build when the tools change.
+WebMCP-Lock records the tools you expect in a lockfile (hashes of each tool's description and schemas, plus the script that registers it). A script of about 4 KB (gzipped) loads first on the page and reports everything else, or blocks it once you turn that on. A CI command fails the build when the tools change.
 
 It is not a sandbox. A tool registered through a same-origin iframe can be detected but not blocked, and a script that runs before mine wins. The docs list what it misses.
 
-WebMCP itself is still a draft behind a Chrome trial, so this is early. I would most like to hear about ways around it that I have not listed.
+WebMCP itself is still a draft behind a Chrome trial, so this is early. While preparing 0.1.1 I found that a hostile script could get its own tool past 0.1.0, so I expect there is more to find. If you find a way around it that the docs don't list, please report it privately through the repo's security page. Everything else is welcome here.
 
 ## Article (dev.to, r/webdev)
 
@@ -47,13 +47,13 @@ WebMCP-Lock does it for tools. You record them once:
 npx webmcp-lock snapshot http://localhost:3000/
 ```
 
-The lockfile holds a hash of each tool's description, schemas and annotations, and the address of the script that registered it. You review it, commit it, and build it into a small script that loads first on the page:
+The lockfile holds a hash of each tool's description, schemas and annotations, and the address of the script that registered it. You review it, commit it, and build it into a small script that you load first on the page:
 
 ```sh
 npx webmcp-lock build --out public/webmcp-lock.js
 ```
 
-From then on, the fake `checkout` never reaches the agent, and you get a report that names the analytics script. In CI, `webmcp-lock verify` fails when a description changes without the lockfile changing too.
+At first the script only reports: the fake `checkout` shows up in the browser console, with the address of the analytics script. Once the reports are quiet, set `"mode": "enforce"` in the lockfile and build again. From then on, the fake `checkout` never reaches the agent. In CI, `webmcp-lock verify` fails when a description changes without the lockfile changing too.
 
 ### The hard part is the page itself
 
@@ -62,13 +62,14 @@ The guard shares the page with the code it guards against, and that shaped most 
 - **Wrapping the object is not enough.** A script can call the original method through its prototype, so the prototype is what gets patched.
 - **Check a copy.** Otherwise a script can pass the check and then edit the description.
 - **Do not trust built-ins.** A hostile script can replace `JSON.stringify` or add a property to `Object.prototype`. One of my tests found that a single planted property could hide a replaced tool from the guard.
+- **Do not leave your own functions in reach.** Version 0.1.0 got this wrong. A script could plant a setter on `Array.prototype`, wait for the guard to trigger it, and use the stack trace to reach the guard's copy of the lockfile. Then it added its own tool to the list. In 0.1.1 the guard runs in strict mode, which closes that route, and no page code runs while it compares a tool with the lockfile.
 - **Do not trust stack text.** The guard needs to know which script is calling. A `//# sourceURL` comment can fake that in `error.stack`, so it uses V8's structured stack instead.
 
 ### What it cannot do
 
 A script can create a same-origin iframe and borrow its untouched `registerTool`. The guard sees the new tool and reports it, but the browser offers no way to remove it. A script that runs before the guard is not covered at all. And the lockfile covers what a tool says, not what its code does.
 
-So use it as one layer. Start in `report-only` mode and see what turns up before you block anything.
+So use it as one layer, and see what the reports turn up before you block anything.
 
 WebMCP is still a draft, and Chrome only offers it behind a flag or a trial. That makes this a good time to decide which tools your site should offer, before a tag decides for you.
 
@@ -78,7 +79,7 @@ The code is MIT licensed: https://github.com/Subhrangsu90/webmcp-lock
 
 **Title:** A lockfile for Angular 22's experimental WebMCP tools
 
-If you are trying `provideExperimentalWebMcpTools`, note that any third-party script on the page can register tools for agents too. I made a provider that allows only the tools in a lockfile you review:
+If you are trying `provideExperimentalWebMcpTools`, note that any third-party script on the page can register tools for agents too. I made a provider that checks every tool against a lockfile you review. It reports the ones that don't match, or blocks them in `enforce` mode:
 
 ```ts
 providers: [
