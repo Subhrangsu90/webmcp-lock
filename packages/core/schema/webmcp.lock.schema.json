@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WebMCP-Lock lockfile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "origin", "mode", "tools"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "origin": {
+      "description": "Origin the lock applies to, without a path.",
+      "$ref": "#/$defs/origin"
+    },
+    "mode": { "enum": ["enforce", "quarantine", "report-only"] },
+    "reportUri": {
+      "description": "URL that receives violation reports.",
+      "type": "string",
+      "minLength": 1
+    },
+    "tools": { "type": "array", "items": { "$ref": "#/$defs/tool" } }
+  },
+  "$defs": {
+    "origin": { "type": "string", "pattern": "^https?://[^/?#\\s]+$" },
+    "hash": {
+      "description": "Lowercase hex SHA-256, or null when the tool was registered without this field.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "titleSha256",
+        "descriptionSha256",
+        "inputSchemaSha256",
+        "outputSchemaSha256",
+        "annotationsSha256",
+        "exposedTo"
+      ],
+      "properties": {
+        "name": {
+          "description": "Tool name, limited to the characters and length WebMCP accepts.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,128}$"
+        },
+        "titleSha256": { "$ref": "#/$defs/hash" },
+        "descriptionSha256": { "$ref": "#/$defs/hash" },
+        "inputSchemaSha256": { "$ref": "#/$defs/hash" },
+        "outputSchemaSha256": { "$ref": "#/$defs/hash" },
+        "annotationsSha256": { "$ref": "#/$defs/hash" },
+        "exposedTo": {
+          "description": "Other origins the tool is exposed to. Empty means same-origin only.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/origin" }
+        },
+        "allowedScripts": {
+          "description": "Script URL patterns allowed to register the tool. Omit to accept any same-origin script.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
